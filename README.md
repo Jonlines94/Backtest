@@ -20,17 +20,17 @@ You can build `btlab.exe` in either of two ways:
 * **On your PC:** install Python 3.10+ from python.org once, ticking *"Add python.exe to PATH"*. Then double-click **`build_exe.bat`**. After a few minutes you get `dist\btlab.exe`.
 * **No Python at all:** push this folder to a GitHub repo, open **Actions → Build btlab.exe → Run workflow**, and download the `btlab-exe` artifact from the finished run. The workflow also runs the tests and a smoke test of the EXE.
 
-Put `btlab.exe` in its own folder, for example `C:\btlab\`, and double-click it. A menu opens:
+Put `btlab.exe` in its own folder, for example `C:\btlab\`, and double-click it. The **btlab desktop app** opens with these pages:
 
-```
-  1  Update ALL market data (full history first time, then only new bars)
-  2  Run full test: update + walk-forward every strategy on every market + log it
-  3  AUTO MODE: repeat option 2 every N hours
-  4  Schedule with Windows so it runs daily even when btlab is closed
-  5  Backtest one market/strategy (custom command)
-  6  Open the running log dashboard
-  7  Open folder   8  Edit markets & settings   9  List strategies
-```
+| Page | What it does |
+|---|---|
+| **Dashboard** | Update all data, run the full walk-forward test, start or stop auto mode, set the Windows schedule, and see the latest leaderboard with what each strategy says to do *now* (LONG/SHORT/FLAT). An update banner appears when a new version is released. |
+| **Markets** | Add, remove, or switch on/off the markets to download and test (Binance, Yahoo, MT5, TradingView CSV). Saved to `btlab_config.yaml`. |
+| **Backtest Lab** | Test one market and strategy: walk-forward, optimise or single backtest, with costs, stops and Monte Carlo. The interactive report opens in your browser. |
+| **Forward Record** | The live paper-trading record built up run after run. |
+| **Log** | Live output of everything btlab is doing. |
+
+The same EXE also works as a command-line tool, for scheduled runs or scripting: for example `btlab.exe auto --once`, `btlab.exe scan`, or `btlab.exe backtest ...`. When started from a command prompt it prints there. Otherwise it writes to `logs\console.log`.
 
 Everything lives next to the EXE and only ever grows:
 
@@ -47,7 +47,7 @@ C:\btlab\logs\history.html        dashboard: leaderboard, edge-over-time, FORWAR
 
 ### Updates (built into the app)
 btlab updates itself from this repo's GitHub Releases:
-* **Menu:** at startup btlab checks for a new version and shows *UPDATE AVAILABLE*. Press **U** to read the release notes and install.
+* **App:** at startup btlab checks for a new version and shows a blue *New version available* banner. Click **Install update**, or use **Check for updates** on the Dashboard.
 * **Auto mode / scheduled runs:** a new version is installed automatically before the next run.
 * **Command line:** `btlab.exe self-update` installs a new version, and `btlab.exe self-update --check` only checks. `btlab.exe --version` shows the installed version.
 
@@ -88,7 +88,7 @@ python -m venv .venv
 ```
 
 ```bash
-pip install -e ".[stocks,mt5]"
+pip install -e ".[stocks,mt5,gui]"
 ```
 
 Check it works with no internet or accounts:

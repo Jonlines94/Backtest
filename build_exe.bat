@@ -10,7 +10,7 @@ where python >nul 2>nul || (echo Python not found. Install it from python.org an
 if not exist .buildenv python -m venv .buildenv
 call .buildenv\Scripts\activate.bat
 python -m pip install --upgrade pip
-python -m pip install -e ".[stocks,mt5]" pyinstaller || (echo Install failed & pause & exit /b 1)
+python -m pip install -e ".[stocks,mt5,gui]" pyinstaller || (echo Install failed & pause & exit /b 1)
 
 pyinstaller --noconfirm --clean btlab.spec || (echo Build failed & pause & exit /b 1)
 

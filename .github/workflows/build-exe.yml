@@ -36,14 +36,25 @@ jobs:
           if ($v) { "tag=v$v" >> $env:GITHUB_OUTPUT; python tools/set_version.py "v$v" }
           else { "tag=" >> $env:GITHUB_OUTPUT; "Test build (no release)" }
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[stocks,mt5,dev]" pyinstaller
+      - run: python -m pip install -e ".[stocks,mt5,gui,dev]" pyinstaller
       - run: python -m pytest -q
       - run: pyinstaller --noconfirm --clean btlab.spec
-      - name: Smoke test the EXE
+      - name: Smoke test the EXE (windowed app, so wait for each run and check exit codes)
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
-          dist\btlab.exe --version
-          dist\btlab.exe strategies
-          dist\btlab.exe --out smoke backtest --source synthetic -s sma_cross
+          function Run($a) {
+            $p = Start-Process dist\btlab.exe -ArgumentList $a -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { Write-Error "btlab $a failed: $($p.ExitCode)"; exit 1 }
+          }
+          Run @("--version")
+          Run @("strategies")
+          Run @("--out", "$pwd\smoke", "backtest", "--source", "synthetic", "-s", "sma_cross")
+          if (-not (Get-ChildItem smoke\*.html)) { Write-Error "no report produced"; exit 1 }
+          Run @("gui", "--selftest")
+          Get-Content dist\logs\btlab.log -Tail 5
       - name: Checksum
         shell: pwsh
         run: |

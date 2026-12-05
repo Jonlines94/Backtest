@@ -10,8 +10,10 @@ for pkg in ("plotly", "yfinance", "curl_cffi", "pyarrow"):
         pass  # optional package not installed
 hiddenimports += collect_submodules("btlab") + ["MetaTrader5", "yaml", "requests"]
 
+datas += [("assets/btlab.ico", "assets")]
 a = Analysis(["btlab_app.py"], pathex=["."], binaries=binaries, datas=datas, hiddenimports=hiddenimports,
-             excludes=["tkinter", "matplotlib", "IPython", "notebook", "pytest"], noarchive=False)
+             excludes=["tkinter", "matplotlib", "IPython", "notebook", "pytest", "PySide6.QtWebEngineCore",
+                       "PySide6.Qt3DCore", "PySide6.QtQml", "PySide6.QtQuick"], noarchive=False)
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="btlab", console=True, upx=False,
-          icon=None)
+exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="btlab", console=False, upx=False,
+          icon="assets/btlab.ico")  # windowed app: no black console window

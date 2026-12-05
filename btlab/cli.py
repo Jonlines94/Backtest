@@ -209,6 +209,16 @@ def cmd_history(a):
         runner.open_path(p)
 
 
+def launch_gui(selftest: bool = False):
+    try:
+        from .gui import run_gui
+    except ImportError as e:  # PySide6 missing (source install without the gui extra)
+        print(f"Desktop app unavailable ({e}); pip install PySide6-Essentials. Falling back to the text menu.")
+        from .menu import menu
+        return menu()
+    return run_gui(selftest)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="btlab", description="Backtesting lab for stocks, FX/CFDs and crypto")
     from .version import __version__
@@ -270,6 +280,13 @@ def main(argv=None):
     p.add_argument("--check", action="store_true", help="only check, don't install")
     p.set_defaults(fn=cmd_self_update)
 
+    p = sub.add_parser("gui", help="open the desktop app (default when started with no arguments)")
+    p.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
+    p.set_defaults(fn=lambda a: launch_gui(a.selftest))
+
+    p = sub.add_parser("menu", help="text menu (for consoles without a display)")
+    p.set_defaults(fn=lambda a: __import__("btlab.menu", fromlist=["menu"]).menu())
+
     p = sub.add_parser("history", help="rebuild logs/history.html from the running log")
     p.add_argument("--open", action="store_true")
     p.set_defaults(fn=cmd_history)
@@ -277,8 +294,7 @@ def main(argv=None):
     from . import updater
     updater.cleanup_old()
     if argv is None and len(sys.argv) == 1:
-        from .menu import menu
-        return menu()
+        return launch_gui()
     a = ap.parse_args(argv)
     global OUT
     OUT = Path(a.out) if a.out else paths.REPORTS

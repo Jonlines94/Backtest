@@ -162,3 +162,19 @@ def test_updater_versions_and_swap(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "_download", bad_download)
     assert not updater.install({**rel, "size": None}, restart=False, exe=exe)
     assert exe.read_bytes() == payload and not (tmp_path / "btlab.exe.new").exists()
+
+
+def test_gui_builds(tmp_path, monkeypatch):
+    pytest.importorskip("PySide6")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    import sys
+    from PySide6.QtWidgets import QApplication
+    from btlab import gui
+    app = QApplication.instance() or QApplication([])
+    out, err = sys.stdout, sys.stderr
+    try:
+        w = gui.MainWindow()
+        assert w.stack.count() == 5 and w.f_strategy.count() == len(gui.REGISTRY)
+        w.close()
+    finally:
+        sys.stdout, sys.stderr = out, err

@@ -177,7 +177,9 @@ def relaunch(exe: Path) -> None:
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # new EXE must unpack itself, not reuse our temp dir
     print("  Restarting...\n")
     subprocess.Popen([str(exe), *sys.argv[1:]], env=env, close_fds=True)
-    sys.exit(0)
+    import logging
+    logging.shutdown()
+    os._exit(0)  # also works from the desktop app's background thread
 
 
 def cleanup_old() -> None:

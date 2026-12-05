@@ -11,6 +11,7 @@ dependencies = ["numpy>=1.26", "pandas>=2.1", "pyarrow>=14", "requests>=2.31", "
 
 [project.optional-dependencies]
 stocks = ["yfinance>=0.2.40"]
+gui = ["PySide6-Essentials>=6.6"]
 mt5 = ["MetaTrader5>=5.0.45; platform_system == 'Windows'"]
 dev = ["pytest"]
 
