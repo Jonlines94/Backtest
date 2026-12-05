@@ -53,7 +53,7 @@ btlab updates itself from this repo's GitHub Releases:
 
 An update replaces **only btlab.exe**. Your data cache, logs, reports and `btlab_config.yaml` are kept. The download is verified with the SHA-256 checksum published with the release. If anything fails, the old EXE stays in place.
 
-**To publish an update:** commit your changes, then push a version tag:
+**To publish an update:** in the repo on GitHub, go to **Actions → Build btlab.exe → Run workflow**, type the new version (for example `0.2.0`) and click **Run**. Alternatively, push a version tag:
 ```bash
 git tag v0.2.0
 ```
