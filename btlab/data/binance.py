@@ -22,10 +22,11 @@ import requests
 from .store import cache_path, history_complete, load_cache, merge, normalize, save_cache
 
 VISION = "https://data.binance.vision/data"
-REST = {
-    "spot": "https://api.binance.com/api/v3/klines",
-    "um": "https://fapi.binance.com/fapi/v1/klines",
-    "cm": "https://dapi.binance.com/dapi/v1/klines",
+REST = {  # tried in order; data-api.binance.vision is Binance's public market-data mirror,
+    # which also answers where api.binance.com is blocked (HTTP 451 "restricted location")
+    "spot": ["https://api.binance.com/api/v3/klines", "https://data-api.binance.vision/api/v3/klines"],
+    "um": ["https://fapi.binance.com/fapi/v1/klines"],
+    "cm": ["https://dapi.binance.com/dapi/v1/klines"],
 }
 INTERVALS = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "1w"}
 KLINE_COLS = ["open_time", "open", "high", "low", "close", "volume", "close_time",
@@ -78,7 +79,18 @@ def _months(start: datetime, end: datetime):
 
 
 def _rest_klines(market: str, symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-    url, limit = REST[market], (1000 if market == "spot" else 1500)
+    """Latest bars from the REST API, trying each endpoint for the market until one answers."""
+    err = None
+    for url in REST[market]:
+        try:
+            return _rest_klines_from(url, market, symbol, interval, start_ms, end_ms)
+        except requests.RequestException as e:
+            err = e
+    raise err
+
+
+def _rest_klines_from(url: str, market: str, symbol: str, interval: str, start_ms: int, end_ms: int) -> pd.DataFrame:
+    limit = 1000 if market == "spot" else 1500
     rows = []
     while start_ms < end_ms:
         r = _session.get(url, params={"symbol": symbol, "interval": interval, "startTime": start_ms,
@@ -144,7 +156,10 @@ def download(symbol: str, interval: str = "1h", start: str = "2017-01-01", end: 
                                        int(end_dt.timestamp() * 1000)))
         except requests.RequestException as e:
             if verbose:
-                print(f"  REST tail skipped ({e.__class__.__name__}); archives only", flush=True)
+                code = getattr(getattr(e, "response", None), "status_code", None)
+                why = {451: "Binance blocks its API in your country", 403: "access refused"}.get(code, "")
+                detail = f"HTTP {code}" + (f" - {why}" if why else "") if code else e.__class__.__name__
+                print(f"  latest 1-2 days skipped ({detail}); using archives up to yesterday", flush=True)
 
     new = normalize(pd.concat(frames)) if frames else None
     out = merge(cached, new)

@@ -14,10 +14,23 @@ from __future__ import annotations
 
 import pandas as pd
 
-from .store import cache_path, load_cache, merge, normalize, resample, save_cache
+from .store import TF_PANDAS, cache_path, load_cache, merge, normalize, resample, save_cache
 
 YF_INTERVAL = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "60m", "1d": "1d", "1w": "1wk"}
 MAX_DAYS = {"1m": 7, "5m": 59, "15m": 59, "30m": 59, "1h": 729}
+
+
+def _base_timeframe(timeframe: str) -> str:
+    """Yahoo serves only a few bar sizes; any other one is built by resampling the nearest finer one."""
+    if timeframe in YF_INTERVAL:
+        return timeframe
+    if timeframe not in TF_PANDAS:
+        raise ValueError(f"unknown timeframe {timeframe!r}; use one of {list(TF_PANDAS)}")
+    step = pd.Timedelta(TF_PANDAS[timeframe]) if timeframe != "1w" else pd.Timedelta("7D")
+    for tf in ("1d", "1h", "30m", "15m", "5m", "1m"):
+        if step >= pd.Timedelta(TF_PANDAS[tf]) and step % pd.Timedelta(TF_PANDAS[tf]) == pd.Timedelta(0):
+            return tf
+    return "1m"
 
 
 def download(symbol: str, timeframe: str = "1d", start: str | None = None, end: str | None = None,
@@ -27,13 +40,11 @@ def download(symbol: str, timeframe: str = "1d", start: str | None = None, end: 
     except ImportError as e:  # pragma: no cover
         raise RuntimeError("pip install yfinance") from e
 
-    base_tf = "1h" if timeframe in ("2h", "4h") else timeframe
-    if base_tf not in YF_INTERVAL:
-        raise ValueError(f"yahoo timeframe must be one of {list(YF_INTERVAL)} or 2h/4h")
+    base_tf = _base_timeframe(timeframe)
     path = cache_path("yahoo", symbol, base_tf)
     cached = load_cache(path) if use_cache else None
 
-    kw = dict(interval=YF_INTERVAL[base_tf], auto_adjust=True, progress=False, actions=False)
+    kw = dict(interval=YF_INTERVAL[base_tf], auto_adjust=True, actions=False)
     if base_tf in MAX_DAYS:
         kw["start"] = (pd.Timestamp.now() - pd.Timedelta(days=MAX_DAYS[base_tf])).strftime("%Y-%m-%d")
     elif start:

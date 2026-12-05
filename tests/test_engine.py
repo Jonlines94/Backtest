@@ -208,3 +208,28 @@ def test_portfolio_compare_and_best():
     assert sl.loc[1, "now"] in ("LONG", "FLAT")                  # long-only asset never shows SHORT
     eq = out.portfolios["best"]["result"].equity
     assert eq.iloc[0] == pytest.approx(10_000, rel=0.05) and np.isfinite(eq.iloc[-1])
+
+
+def test_yahoo_any_timeframe_and_current_yfinance_api(tmp_path, monkeypatch):
+    """yfinance 1.x rejects unknown keywords (e.g. progress=); 6h etc. must be built from 1h bars."""
+    import sys
+    import types
+    from btlab.data import yahoo
+    seen = {}
+
+    class Ticker:
+        def __init__(self, symbol):
+            pass
+
+        def history(self, period="1mo", interval="1d", start=None, end=None, prepost=False, actions=True,
+                    auto_adjust=True, back_adjust=False, repair=False, keepna=False, rounding=False,
+                    timeout=10, raise_errors=False):  # exact yfinance 1.8 signature: no **kwargs
+            seen["interval"] = interval
+            df = synthetic(300, "1h").rename(columns=str.title)
+            return df.tz_convert("America/New_York")
+
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=Ticker))
+    monkeypatch.setattr(yahoo, "cache_path", lambda *a: tmp_path / "spy.parquet")
+    out = yahoo.download("SPY", "6h", verbose=False)
+    assert seen["interval"] == "60m" and len(out) > 40
+    assert (out.index.to_series().diff().dropna() >= pd.Timedelta("6h")).all()
