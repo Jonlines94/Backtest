@@ -1,0 +1,10 @@
+data_cache/
+reports/
+logs/
+build/
+dist/
+.buildenv/
+.venv/
+*.egg-info/
+__pycache__/
+btlab_config.yaml

@@ -1,0 +1,8 @@
+numpy>=1.26
+pandas>=2.1
+pyarrow>=14        # parquet cache
+requests>=2.31     # Binance downloads
+plotly>=5.18       # HTML reports
+pyyaml>=6          # scan config files
+yfinance>=0.2.40   # stocks (optional)
+MetaTrader5>=5.0.45 ; platform_system == "Windows"   # MT5 terminal (Windows only)

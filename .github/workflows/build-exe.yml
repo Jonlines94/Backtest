@@ -1,0 +1,28 @@
+# Builds btlab.exe on GitHub's Windows machines - no Python needed on your PC.
+# Push this project to a GitHub repo, open the "Actions" tab, run "Build btlab.exe",
+# then download the btlab-exe artifact from the finished run.
+name: Build btlab.exe
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[stocks,mt5,dev]" pyinstaller
+      - run: python -m pytest -q
+      - run: pyinstaller --noconfirm --clean btlab.spec
+      - name: Smoke test the EXE
+        run: |
+          dist\btlab.exe strategies
+          dist\btlab.exe backtest --source synthetic -s sma_cross --out smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: btlab-exe
+          path: dist/btlab.exe
