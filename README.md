@@ -25,6 +25,7 @@ Put `btlab.exe` in its own folder, for example `C:\btlab\`, and double-click it.
 | Page | What it does |
 |---|---|
 | **Dashboard** | Update all data, run the full walk-forward test, start or stop auto mode, set the Windows schedule, and see the latest leaderboard with what each strategy says to do *now* (LONG/SHORT/FLAT). An update banner appears when a new version is released. |
+| **Portfolio** | Start with a set amount (e.g. $10,000), add stocks and crypto (type `AAPL, NVDA, BTCUSDT:20`), set weights, and test the whole portfolio at once. Choose **Best per asset** (walk-forward picks the best strategy for each asset), **Compare ALL strategies** (every strategy run as the whole portfolio, ranked and charted together), or one strategy. You get a portfolio value chart against buy & hold, a drawdown chart, per-asset results and what each asset says to do now. Rebalancing can be monthly, quarterly, weekly, yearly or off. |
 | **Markets** | Add, remove, or switch on/off the markets to download and test (Binance, Yahoo, MT5, TradingView CSV). Saved to `btlab_config.yaml`. |
 | **Backtest Lab** | Test one market and strategy: walk-forward, optimise or single backtest, with costs, stops and Monte Carlo. The interactive report opens in your browser. |
 | **Forward Record** | The live paper-trading record built up run after run. |
@@ -167,11 +168,22 @@ Reports go to `reports/`. Open the `.html` files in your browser.
 | `--funding 0.00005` | holding cost per bar (perp funding / CFD swap) |
 | `--whole-units` | no fractional shares |
 
-## 4. Built-in strategies
-Trend: `sma_cross`, `ema_cross`, `macd_trend`, `donchian_breakout`, `supertrend`, `momentum`, `adx_trend`.
-Mean reversion: `rsi_reversion`, `bollinger_reversion`. Breakout: `bollinger_breakout`. Benchmark: `buy_and_hold`.
+## 4. Built-in strategies (29)
+| Family | Strategies |
+|---|---|
+| Trend following | `sma_cross`, `ema_cross`, `triple_ema`, `macd_trend`, `hull_trend`, `kama_trend`, `ichimoku`, `supertrend`, `parabolic_sar`, `adx_trend`, `dmi_cross`, `aroon_trend`, `linreg_trend`, `heikin_ashi_trend`, `obv_trend`, `momentum` |
+| Breakout | `donchian_breakout` (Turtle), `bollinger_breakout`, `keltner_breakout`, `range_breakout` (volatility breakout) |
+| Mean reversion | `rsi_reversion`, `connors_rsi2`, `bollinger_reversion`, `stochastic_reversion`, `williams_r_reversion`, `cci_reversion`, `zscore_reversion` |
+| Combination | `ensemble_vote`: every strategy votes and the portfolio trades with the majority |
+| Benchmark | `buy_and_hold` |
 
-Add your own: see `examples/custom_strategy.py`. A strategy is just a function returning +1/0/-1 per bar.
+Every strategy has a parameter grid for optimisation and walk-forward testing, and an automated test checks that none of them can see future prices. To add your own, see `examples/custom_strategy.py`.
+
+### Portfolio from the command line
+```bash
+python -m btlab portfolio --assets SPY:40 NVDA:20 BTCUSDT:25 ETHUSDT:15 --strategy compare
+```
+Without `--assets`, the command uses the `portfolio:` section of `btlab_config.yaml`, which the app's **Save portfolio** button writes. Auto mode and scheduled runs also re-test the saved portfolio and append the results to `logs/portfolio_history.csv`.
 
 ## 5. How the engine avoids fooling you
 - A signal on bar *t*'s close is filled at bar *t+1*'s **open**, so there is no look-ahead. A test changes future prices and checks that no past signal changes.

@@ -187,12 +187,31 @@ def auto(conf_path=None, once: bool = False, every_hours: float | None = None, j
         except Exception as e:  # never let one bad run kill the loop
             lg.exception(f"auto run failed: {e}")
             print(f"Run failed: {e}")
+        run_configured_portfolio(conf, jobs)
         if once:
             return
         nxt = datetime.now() + pd.Timedelta(hours=hours)
         print(f"\nNext run at {nxt:%Y-%m-%d %H:%M} (every {hours}h). Leave this window open, or press Ctrl+C to stop.")
         lg.info(f"auto sleeping {hours}h")
         time.sleep(hours * 3600)
+
+
+def run_configured_portfolio(conf, jobs=None):
+    """Re-test the saved portfolio (if any, and in_auto) so its history log keeps growing."""
+    p = conf.get("portfolio") or {}
+    if not p.get("assets") or not p.get("in_auto", True):
+        return None
+    from .portfolio import PortfolioSpec, run_portfolio
+    try:
+        print("\n=== Portfolio ===")
+        out = run_portfolio(PortfolioSpec.from_config(conf), jobs)
+        print(out.ranking.head(10).to_string(index=False))
+        print(f"Portfolio report: {out.report}")
+        return out
+    except Exception as e:
+        journal.log().exception(f"portfolio run failed: {e}")
+        print(f"Portfolio run failed: {e}")
+        return None
 
 
 # ----------------------------------------------------------------- Windows Task Scheduler

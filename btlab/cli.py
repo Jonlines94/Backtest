@@ -177,6 +177,26 @@ def cmd_scan(a):
     runner.scan(runner.load_config(a.config), a.jobs, OUT)
 
 
+def cmd_portfolio(a):
+    from .portfolio import PortfolioSpec, guess_source, run_portfolio
+    conf = runner.load_config(a.config)
+    spec = PortfolioSpec.from_config(conf)
+    if a.assets:  # e.g. AAPL:30 BTCUSDT:20 ETHUSDT
+        spec.assets = []
+        for item in a.assets:
+            sym, _, w = item.partition(":")
+            src = guess_source(sym)
+            spec.assets.append({"symbol": sym, "source": src, "timeframe": "1d" if src == "yahoo" else a.timeframe,
+                                "weight": float(w) if w else 0, **({"allow_short": False} if src == "yahoo" else {})})
+    for k in ("strategy", "mode", "rebalance", "capital"):
+        if getattr(a, k) is not None:
+            setattr(spec, k, getattr(a, k))
+    out = run_portfolio(spec, a.jobs)
+    print("\n" + out.ranking.to_string(index=False))
+    print("\n" + out.portfolios[out.primary]["sleeves"].drop(columns=["params"]).to_string(index=False))
+    print(f"\nReport: {out.report}")
+
+
 def cmd_update(a):
     runner.update_data(runner.load_config(a.config))
     print(f"\nData log: {journal.DATA}")
@@ -258,6 +278,17 @@ def main(argv=None):
     p.add_argument("config", nargs="?", default=None, help=f"YAML settings (default {paths.CONFIG.name})")
     p.add_argument("--jobs", type=int, default=None)
     p.set_defaults(fn=cmd_scan)
+
+    p = sub.add_parser("portfolio", help="backtest a whole portfolio (stocks + crypto) from one pot of money")
+    p.add_argument("config", nargs="?", default=None)
+    p.add_argument("--assets", nargs="*", help="override assets, e.g. SPY:40 AAPL:20 BTCUSDT:40")
+    p.add_argument("--strategy", default=None, help="best | compare | a strategy name")
+    p.add_argument("--mode", default=None, choices=["walkforward", "backtest"])
+    p.add_argument("--rebalance", default=None, choices=["none", "weekly", "monthly", "quarterly", "yearly"])
+    p.add_argument("--capital", type=float, default=None)
+    p.add_argument("--timeframe", default="4h", help="timeframe for crypto assets given with --assets")
+    p.add_argument("--jobs", type=int, default=None)
+    p.set_defaults(fn=cmd_portfolio)
 
     p = sub.add_parser("update", help="bring every market's history up to date (full history on first run)")
     p.add_argument("config", nargs="?", default=None)

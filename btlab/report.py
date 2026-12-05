@@ -27,7 +27,8 @@ def _table(d: dict | pd.DataFrame, cls="kv") -> str:
 
 
 def build(result, title: str, out_path: str | Path, price: pd.DataFrame | None = None,
-          mc: dict | None = None, wf: dict | None = None, grid: pd.DataFrame | None = None) -> Path:
+          mc: dict | None = None, wf: dict | None = None, grid: pd.DataFrame | None = None,
+          extra_html: str = "") -> Path:
     import plotly.graph_objects as go
     from plotly.subplots import make_subplots
 
@@ -104,7 +105,7 @@ table{{border-collapse:collapse;font-size:12.5px;margin:6px 0}} th,td{{padding:3
 table.kv th{{text-align:left;color:#4b5563;font-weight:500}} .grid{{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}}
 @media(max-width:900px){{.grid{{grid-template-columns:1fr}}}}</style></head><body>
 <h1>{html.escape(title)}</h1>{''.join(parts[:1])}<div class="grid">{''.join(f"<div>{x}</div>" for x in sections[:3])}</div>
-{''.join(parts[1:])}{''.join(sections[3:])}</body></html>"""
+{extra_html}{''.join(parts[1:])}{''.join(sections[3:])}</body></html>"""
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")

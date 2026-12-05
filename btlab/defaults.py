@@ -29,6 +29,20 @@ update:                    # in-app updates from GitHub Releases
   check_on_start: true     # menu tells you when a new version is out (press U to install)
   auto_install: true       # auto mode / scheduled runs install new versions by themselves
 
+portfolio:                 # Portfolio page / `btlab portfolio`: one pot of money across all these assets
+  name: main
+  capital: 10000
+  strategy: best           # best | compare | any strategy name (see Backtest Lab list)
+  mode: walkforward        # walkforward (honest) | backtest (in-sample)
+  rebalance: monthly       # none | weekly | monthly | quarterly | yearly
+  in_auto: true            # auto mode / schedule also re-tests the portfolio and logs it
+  assets:                  # weight in % (leave out = share the rest equally)
+    - {symbol: SPY,     source: yahoo,   timeframe: 1d, weight: 30, allow_short: false}
+    - {symbol: NVDA,    source: yahoo,   timeframe: 1d, weight: 15, allow_short: false}
+    - {symbol: AAPL,    source: yahoo,   timeframe: 1d, weight: 15, allow_short: false}
+    - {symbol: BTCUSDT, source: binance, timeframe: 4h, weight: 25}
+    - {symbol: ETHUSDT, source: binance, timeframe: 4h, weight: 15}
+
 strategies: all            # or a list: [sma_cross, donchian_breakout, rsi_reversion]
 
 markets:

@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 datas, binaries, hiddenimports = [], [], []
-for pkg in ("plotly", "yfinance", "curl_cffi", "pyarrow"):
+for pkg in ("plotly", "yfinance", "curl_cffi", "pyarrow", "pyqtgraph"):
     try:
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hiddenimports += h

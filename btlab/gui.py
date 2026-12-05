@@ -57,6 +57,11 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTimeEdit, QPlainTextEdit {
 QTableWidget { background:#020617; gridline-color:#1e293b; border:1px solid #1e293b; border-radius:6px;
   alternate-background-color:#0b1224; selection-background-color:#1e40af; }
 QHeaderView::section { background:#1e293b; color:#cbd5e1; padding:6px; border:none; font-weight:600; }
+QTabWidget::pane { border:none; }
+QTabBar::tab { background:#1e293b; color:#94a3b8; padding:7px 16px; border-top-left-radius:6px;
+  border-top-right-radius:6px; margin-right:2px; }
+QTabBar::tab:selected { background:#2563eb; color:white; }
+QSplitter::handle { background:#0f172a; }
 QPlainTextEdit { font-family:Consolas,'Cascadia Mono',monospace; font-size:12px; }
 QStatusBar { background:#020617; color:#94a3b8; }
 QCheckBox { background:transparent; spacing:6px; }
@@ -227,11 +232,15 @@ class MainWindow(QMainWindow):
         h.addWidget(self.stack, 1)
         self.setCentralWidget(root)
 
-        for name, builder in (("Dashboard", self.build_dashboard), ("Markets", self.build_markets),
+        from .gui_portfolio import PortfolioPage
+        self.pages = {}
+        for name, builder in (("Dashboard", self.build_dashboard), ("Portfolio", lambda: PortfolioPage(self)),
+                              ("Markets", self.build_markets),
                               ("Backtest Lab", self.build_lab), ("Forward Record", self.build_forward),
                               ("Log", self.build_log)):
             self.nav.addItem(QListWidgetItem(name))
-            self.stack.addWidget(builder())
+            self.pages[name] = builder()
+            self.stack.addWidget(self.pages[name])
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.currentRowChanged.connect(lambda _: self.refresh())
         self.nav.setCurrentRow(0)
@@ -240,6 +249,9 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(800, self.check_updates_quietly)
 
     # ---------------------------------------------------------------- pages
+    def show_page(self, name):
+        self.nav.setCurrentRow(list(self.pages).index(name))
+
     def build_dashboard(self):
         w, lay = page("Dashboard", "Full-history data, walk-forward testing and a log that grows every run.")
         self.banner = QFrame()
@@ -607,7 +619,7 @@ class MainWindow(QMainWindow):
             if reports and reports[-1].stat().st_mtime >= t0 - 1:
                 runner.open_path(reports[-1])
 
-        self.nav.setCurrentRow(4)
+        self.show_page("Log")
         self.start(main, args, what=f"{mode} {self.f_symbol.text()} {self.f_strategy.currentData()}",
                    on_done=open_report)
 

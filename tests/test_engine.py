@@ -174,7 +174,37 @@ def test_gui_builds(tmp_path, monkeypatch):
     out, err = sys.stdout, sys.stderr
     try:
         w = gui.MainWindow()
-        assert w.stack.count() == 5 and w.f_strategy.count() == len(gui.REGISTRY)
+        assert w.stack.count() == 6 and w.f_strategy.count() == len(gui.REGISTRY)
         w.close()
     finally:
         sys.stdout, sys.stderr = out, err
+
+
+def test_portfolio_combine_math():
+    from btlab.portfolio import combine
+    idx = pd.date_range("2024-01-01", periods=60, freq="1D", tz="UTC")
+    a = pd.Series(np.linspace(1, 2, 60), index=idx)            # doubles
+    b = pd.Series(np.linspace(1, 0.5, 60), index=idx)          # halves
+    pos = pd.Series(1.0, index=idx)
+    sleeves = [{"weight": 1, "equity": a, "pos": pos, "close": a}, {"weight": 1, "equity": b, "pos": pos, "close": b}]
+    eq, bench, expo = combine(sleeves, 1000, rebalance="none", cost=0)
+    assert eq.iloc[-1] == pytest.approx(500 * 2 + 500 * 0.5)   # no rebalancing = sum of sleeves
+    assert bench.iloc[-1] == pytest.approx(eq.iloc[-1]) and expo.iloc[-1] == pytest.approx(1.0)
+    eq_m, _, _ = combine(sleeves, 1000, rebalance="weekly", cost=0)
+    assert eq_m.iloc[-1] != pytest.approx(eq.iloc[-1])          # rebalancing changes the path
+
+
+def test_portfolio_compare_and_best():
+    from btlab.portfolio import PortfolioSpec, guess_source, run_portfolio
+    assert guess_source("BTCUSDT") == "binance" and guess_source("AAPL") == "yahoo" and guess_source("x.csv") == "csv"
+    data = {"synthetic:A 4h": synthetic(4000, "4h", seed=1), "synthetic:B 1d": synthetic(1500, "1d", seed=2)}
+    spec = PortfolioSpec(assets=[{"source": "synthetic", "symbol": "A", "timeframe": "4h", "weight": 60},
+                                 {"source": "synthetic", "symbol": "B", "timeframe": "1d", "allow_short": False}],
+                         strategy="compare", folds=3, capital=10_000)
+    out = run_portfolio(spec, jobs=1, log=lambda m: None, data=data)
+    assert {"best", "buy_and_hold", "sma_cross", "ensemble_vote"} <= set(out.portfolios)
+    sl = out.portfolios["best"]["sleeves"]
+    assert list(sl["weight_%"]) == [60.0, 40.0]
+    assert sl.loc[1, "now"] in ("LONG", "FLAT")                  # long-only asset never shows SHORT
+    eq = out.portfolios["best"]["result"].equity
+    assert eq.iloc[0] == pytest.approx(10_000, rel=0.05) and np.isfinite(eq.iloc[-1])
