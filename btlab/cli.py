@@ -190,6 +190,18 @@ def cmd_schedule(a):
     runner.schedule(a.at, a.every_hours, a.remove)
 
 
+def cmd_self_update(a):
+    from . import updater
+    print(f"btlab {updater.__version__}")
+    rel = updater.check(runner.load_config())
+    if not rel:
+        print("You have the latest version.")
+        return
+    print(f"New version available: {rel['version']}\n{rel['notes'][:800]}")
+    if not a.check:
+        updater.install(rel, runner.load_config())
+
+
 def cmd_history(a):
     p = journal.build_history_report()
     print(p or "No runs logged yet - run a scan first.")
@@ -199,6 +211,8 @@ def cmd_history(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="btlab", description="Backtesting lab for stocks, FX/CFDs and crypto")
+    from .version import __version__
+    ap.add_argument("--version", action="version", version=f"btlab {__version__}")
     ap.add_argument("--out", default=None, help="output folder for reports (default: reports/ next to btlab)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -252,10 +266,16 @@ def main(argv=None):
     p.add_argument("--remove", action="store_true")
     p.set_defaults(fn=cmd_schedule)
 
+    p = sub.add_parser("self-update", help="check GitHub for a newer btlab.exe and install it")
+    p.add_argument("--check", action="store_true", help="only check, don't install")
+    p.set_defaults(fn=cmd_self_update)
+
     p = sub.add_parser("history", help="rebuild logs/history.html from the running log")
     p.add_argument("--open", action="store_true")
     p.set_defaults(fn=cmd_history)
 
+    from . import updater
+    updater.cleanup_old()
     if argv is None and len(sys.argv) == 1:
         from .menu import menu
         return menu()

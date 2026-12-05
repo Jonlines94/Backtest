@@ -5,11 +5,12 @@ import os
 import shlex
 import traceback
 
-from . import journal, paths, runner
+from . import journal, paths, runner, updater
+from .version import __version__
 
 BANNER = r"""
   ===========================================================
-   btlab  -  backtesting lab for stocks, forex & crypto
+   btlab {version}  -  backtesting lab for stocks, forex & crypto
    Data: Binance | MT5 | Yahoo | TradingView CSV
   ===========================================================
 """
@@ -24,6 +25,7 @@ MENU = """
   7  Open folder (reports, logs, data)
   8  Edit markets & settings (btlab_config.yaml)
   9  List strategies
+  U  Check for updates / install update
   0  Exit
 """
 
@@ -39,11 +41,17 @@ def _ask(prompt, default=""):
 
 def menu():
     paths.ensure()
-    runner.load_config()  # creates the default settings file on first run
-    journal.log().info("menu started")
+    conf = runner.load_config()  # creates the default settings file on first run
+    journal.log().info(f"menu started, version {__version__}")
+    pending = None
+    if updater.settings(conf)["check_on_start"]:
+        print("  Checking for updates...")
+        pending = updater.check(conf)
     while True:
         os.system("cls" if os.name == "nt" else "clear")
-        print(BANNER)
+        print(BANNER.format(version=__version__))
+        if pending:
+            print(f"  *** UPDATE AVAILABLE: version {pending['version']} - press U to install ***\n")
         print(f"  Home folder: {paths.APP}")
         if journal.RESULTS.exists():
             import pandas as pd
@@ -97,6 +105,17 @@ def menu():
                 from .cli import main
                 main(["strategies"])
                 _pause()
+            elif choice.lower() == "u":
+                rel = pending or updater.check(runner.load_config())
+                if not rel:
+                    print(f"  You have the latest version ({__version__}).")
+                    _pause()
+                    continue
+                print(f"\n  New version {rel['version']}:\n")
+                print("  " + (rel["notes"][:1500] or "(no release notes)").replace("\n", "\n  "))
+                if _ask("\n  Install now? Your data, logs and settings are kept. (y/n)", "y").lower().startswith("y"):
+                    if not updater.install(rel, runner.load_config()):
+                        _pause()
             elif choice == "0":
                 return
         except KeyboardInterrupt:

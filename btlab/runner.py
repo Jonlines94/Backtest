@@ -176,8 +176,10 @@ def scan(conf, jobs: int | None = None, out_dir=None) -> pd.DataFrame | None:
 def auto(conf_path=None, once: bool = False, every_hours: float | None = None, jobs: int | None = None):
     """Keep the history and the log growing: update + scan, then sleep, forever (or once)."""
     lg = journal.log()
+    from . import updater
     while True:
         conf = load_config(conf_path)
+        updater.auto_update(conf)  # installs a newer btlab.exe and restarts into it, if one is published
         hours = every_hours or (conf.get("auto") or {}).get("every_hours", 24)
         lg.info("auto run started")
         try:

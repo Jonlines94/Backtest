@@ -24,6 +24,11 @@ walk_forward:              # the honest test: optimise on the past, trade the un
 auto:
   every_hours: 24          # how often auto mode refreshes data + re-tests + appends to the log
 
+update:                    # in-app updates from GitHub Releases
+  repo: Jonlines94/backtest
+  check_on_start: true     # menu tells you when a new version is out (press U to install)
+  auto_install: true       # auto mode / scheduled runs install new versions by themselves
+
 strategies: all            # or a list: [sma_cross, donchian_breakout, rsi_reversion]
 
 markets:

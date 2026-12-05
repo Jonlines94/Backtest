@@ -1,11 +1,17 @@
-# Builds btlab.exe on GitHub's Windows machines - no Python needed on your PC.
-# Push this project to a GitHub repo, open the "Actions" tab, run "Build btlab.exe",
-# then download the btlab-exe artifact from the finished run.
+# Builds btlab.exe on GitHub's Windows machines.
+#
+#  * Run manually (Actions > Build btlab.exe > Run workflow): builds a test EXE you can download
+#    from the run's "btlab-exe" artifact.
+#  * Push a version tag to PUBLISH AN UPDATE:   git tag v0.2.0   then   git push origin v0.2.0
+#    -> EXE is built with that version, tested, and attached to a GitHub Release.
+#    Every installed btlab.exe sees the release and offers/installs the update.
 name: Build btlab.exe
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+permissions:
+  contents: write   # needed to create the release
 jobs:
   build:
     runs-on: windows-latest
@@ -14,15 +20,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Stamp version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python tools/set_version.py "${{ github.ref_name }}"
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[stocks,mt5,dev]" pyinstaller
       - run: python -m pytest -q
       - run: pyinstaller --noconfirm --clean btlab.spec
       - name: Smoke test the EXE
         run: |
+          dist\btlab.exe --version
           dist\btlab.exe strategies
           dist\btlab.exe --out smoke backtest --source synthetic -s sma_cross
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash dist\btlab.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  btlab.exe" | Set-Content -NoNewline -Encoding ascii dist\btlab.exe.sha256
+          Get-Content dist\btlab.exe.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: btlab-exe
-          path: dist/btlab.exe
+          path: |
+            dist/btlab.exe
+            dist/btlab.exe.sha256
+      - name: Publish release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/btlab.exe dist/btlab.exe.sha256 --title "btlab ${{ github.ref_name }}" --generate-notes

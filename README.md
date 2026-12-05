@@ -45,6 +45,23 @@ C:\btlab\logs\results_history.csv every run's walk-forward results + each strate
 C:\btlab\logs\history.html        dashboard: leaderboard, edge-over-time, FORWARD paper-trading record
 ```
 
+### Updates (built into the app)
+btlab updates itself from this repo's GitHub Releases:
+* **Menu:** at startup btlab checks for a new version and shows *UPDATE AVAILABLE*. Press **U** to read the release notes and install.
+* **Auto mode / scheduled runs:** a new version is installed automatically before the next run.
+* **Command line:** `btlab.exe self-update` installs a new version, and `btlab.exe self-update --check` only checks. `btlab.exe --version` shows the installed version.
+
+An update replaces **only btlab.exe**. Your data cache, logs, reports and `btlab_config.yaml` are kept. The download is verified with the SHA-256 checksum published with the release. If anything fails, the old EXE stays in place.
+
+**To publish an update:** commit your changes, then push a version tag:
+```bash
+git tag v0.2.0
+```
+```bash
+git push origin v0.2.0
+```
+GitHub Actions builds and tests the EXE stamped with that version and publishes it as a Release. Every running copy of btlab picks it up. Update settings are under `update:` in `btlab_config.yaml`. If you make the repo private, add a read-only `token` there.
+
 ### The log that builds over time
 Every run of options 2, 3 or 4 appends to `results_history.csv`. Over weeks and months this gives you:
 1. **More history:** each run fetches the newest bars. Yahoo intraday data, which normally only covers ~2 years, keeps accumulating in the cache past that limit.

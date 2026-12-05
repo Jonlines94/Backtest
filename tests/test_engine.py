@@ -136,3 +136,29 @@ def test_journal_forward_record_and_history(tmp_path, monkeypatch):
     assert fwd["forward_return_%"] == pytest.approx(21.0)
     assert fwd["runs_logged"] == 3
     assert journal.build_history_report().endswith("history.html")
+
+
+def test_updater_versions_and_swap(tmp_path, monkeypatch):
+    from btlab import updater
+    assert updater.is_newer("0.2.0", "0.1.9") and updater.is_newer("v1.0", "0.9.9")
+    assert not updater.is_newer("0.1.0", "0.1.0") and not updater.is_newer("0.0.9", "0.1.0")
+
+    # full install path against a fake release, on a fake "exe"
+    exe, payload = tmp_path / "btlab.exe", b"NEW-EXE-BYTES" * 1000
+    exe.write_bytes(b"old")
+    import hashlib
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def fake_download(url, dest, token="", progress=True):
+        dest.write_bytes(payload if url == "exe" else f"{digest}  btlab.exe".encode())
+    monkeypatch.setattr(updater, "_download", fake_download)
+    rel = {"version": "9.9.9", "url": "exe", "sha256_url": "sha", "size": len(payload), "notes": ""}
+    assert updater.install(rel, restart=False, exe=exe)
+    assert exe.read_bytes() == payload and (tmp_path / "btlab.exe.old").read_bytes() == b"old"
+
+    # a corrupted download must leave the current exe untouched
+    def bad_download(url, dest, token="", progress=True):
+        dest.write_bytes(b"garbage" if url == "exe" else f"{digest}  btlab.exe".encode())
+    monkeypatch.setattr(updater, "_download", bad_download)
+    assert not updater.install({**rel, "size": None}, restart=False, exe=exe)
+    assert exe.read_bytes() == payload and not (tmp_path / "btlab.exe.new").exists()
