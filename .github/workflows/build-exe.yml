@@ -21,7 +21,7 @@ jobs:
       - name: Smoke test the EXE
         run: |
           dist\btlab.exe strategies
-          dist\btlab.exe backtest --source synthetic -s sma_cross --out smoke
+          dist\btlab.exe --out smoke backtest --source synthetic -s sma_cross
       - uses: actions/upload-artifact@v4
         with:
           name: btlab-exe
