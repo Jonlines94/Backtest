@@ -200,6 +200,9 @@ def page(title, subtitle):
 
 # ------------------------------------------------------------------ main window
 class MainWindow(QMainWindow):
+    # results of background update checks are delivered to the GUI thread through this signal
+    update_status = Signal(object, bool)  # status dict, interactive?
+
     def __init__(self):
         super().__init__()
         paths.ensure()
@@ -245,6 +248,7 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(lambda _: self.refresh())
         self.nav.setCurrentRow(0)
         self.statusBar().showMessage(f"Home folder: {paths.APP}")
+        self.update_status.connect(self.update_checked)
         self.refresh()
         QTimer.singleShot(800, self.check_updates_quietly)
 
@@ -627,13 +631,9 @@ class MainWindow(QMainWindow):
     def check_updates_quietly(self):
         if not updater.settings(self.conf)["check_on_start"]:
             return
-
-        def worker():
-            rel = updater.check(self.conf)
-            if rel:
-                self.pending_update = rel
-                QTimer.singleShot(0, self.show_banner)
-        threading.Thread(target=worker, daemon=True).start()
+        conf = self.conf
+        threading.Thread(target=lambda: self.update_status.emit(updater.check_status(conf), False),
+                         daemon=True).start()
 
     def show_banner(self):
         rel = self.pending_update
@@ -641,13 +641,29 @@ class MainWindow(QMainWindow):
         self.banner.show()
 
     def check_updates(self):
-        rel = updater.check(runner.load_config())
-        if not rel:
-            QMessageBox.information(self, "Up to date", f"You have the latest version ({__version__}).")
+        """Dashboard button: check in the background (no frozen window), then say exactly what happened."""
+        self.statusBar().showMessage("Checking GitHub for updates...")
+
+        conf = runner.load_config()
+        threading.Thread(target=lambda: self.update_status.emit(updater.check_status(conf), True),
+                         daemon=True).start()
+
+    def update_checked(self, st: dict, interactive: bool = True):
+        print(f"Update check: {st['message']}")
+        if st["status"] == "update":
+            self.pending_update = st["release"]
+            self.show_banner()
+            if interactive:
+                self.install_update()
             return
-        self.pending_update = rel
-        self.show_banner()
-        self.install_update()
+        if not interactive:  # quiet start-up check: no pop-ups
+            return
+        self.statusBar().showMessage(st["message"].split("\n")[0], 10000)
+        if st["status"] == "error":
+            QMessageBox.warning(self, "Update check failed", st["message"])
+        else:
+            QMessageBox.information(self, "No update available" if st["status"] == "no_releases" else "Up to date",
+                                    st["message"])
 
     def install_update(self):
         rel = self.pending_update
@@ -661,7 +677,11 @@ class MainWindow(QMainWindow):
         if not updater.frozen():
             QMessageBox.information(self, "Running from source", "Update with: git pull")
             return
-        self.start(updater.install, rel, runner.load_config(), what=f"Update to {rel['version']}")
+        self.show_page("Log")
+        self.start(updater.install, rel, runner.load_config(), what=f"Update to {rel['version']}",
+                   on_done=lambda ok: None if ok else QMessageBox.warning(
+                       self, "Update failed", "The update could not be installed - details on the Log page. "
+                                              "Your current version is unchanged."))
 
     # ---------------------------------------------------------------- log
     def append_log(self, s: str):

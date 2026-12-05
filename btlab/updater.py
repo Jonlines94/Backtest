@@ -66,7 +66,8 @@ def _headers(token: str = "") -> dict:
 
 def latest_release(repo: str = DEFAULT_REPO, token: str = "") -> dict | None:
     """Return {'version', 'notes', 'url', 'sha256_url', 'size', 'page'} for the newest release, or None."""
-    r = requests.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=_headers(token), timeout=TIMEOUT)
+    api = os.environ.get("BTLAB_UPDATE_API", "https://api.github.com")  # override only for testing
+    r = requests.get(f"{api}/repos/{repo}/releases/latest", headers=_headers(token), timeout=TIMEOUT)
     if r.status_code == 404:
         return None  # no releases published yet
     r.raise_for_status()
@@ -80,6 +81,40 @@ def latest_release(repo: str = DEFAULT_REPO, token: str = "") -> dict | None:
             "url": a["url"] if token else a["browser_download_url"], "size": a.get("size"),
             "sha256_url": (sha["url"] if token else sha["browser_download_url"]) if sha else None,
             "page": rel.get("html_url", "")}
+
+
+PUBLISH_HELP = ("To publish one: on GitHub open the repo > Actions > Build btlab.exe > Run workflow, "
+                "type a version number higher than {v} (e.g. 0.2.0) and click Run. About 5 minutes later "
+                "every copy of btlab will offer the update.")
+
+
+def check_status(conf: dict | None = None) -> dict:
+    """Like check(), but says WHY there is no update: {'status', 'release', 'message'}.
+
+    status: 'update' | 'latest' | 'no_releases' | 'error'
+    """
+    s = settings(conf)
+    try:
+        rel = latest_release(s["repo"], s["token"])
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else "?"
+        hint = " (GitHub rate limit - try again in an hour)" if code == 403 else ""
+        msg = f"GitHub answered HTTP {code}{hint} for {s['repo']}."
+        _log(f"update check failed: {msg}")
+        return {"status": "error", "release": None, "message": msg}
+    except Exception as e:
+        msg = f"Couldn't reach GitHub to check for updates ({type(e).__name__}: {e}). Check your internet connection."
+        _log(f"update check failed: {msg}")
+        return {"status": "error", "release": None, "message": msg}
+    if rel is None:
+        return {"status": "no_releases", "release": None,
+                "message": f"No update has been published yet for {s['repo']} (you have version {__version__}).\n\n"
+                           + PUBLISH_HELP.format(v=__version__)}
+    if is_newer(rel["version"]):
+        return {"status": "update", "release": rel,
+                "message": f"Version {rel['version']} is available (you have {__version__})."}
+    return {"status": "latest", "release": rel,
+            "message": f"You have the latest version ({__version__}). Newest published: {rel['version']}."}
 
 
 def check(conf: dict | None = None) -> dict | None:
@@ -157,6 +192,10 @@ def install(rel: dict, conf: dict | None = None, restart: bool = True, exe: Path
             tmp.unlink()
             if _sha256(new) != expected:
                 raise RuntimeError("checksum mismatch - download corrupted, update aborted")
+        try:
+            os.chmod(new, os.stat(exe).st_mode)  # keep the executable permission (macOS/Linux)
+        except OSError:
+            pass
         swap_in(exe, new)
     except Exception as e:
         if new.exists():
@@ -176,7 +215,12 @@ def relaunch(exe: Path) -> None:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # new EXE must unpack itself, not reuse our temp dir
     print("  Restarting...\n")
-    subprocess.Popen([str(exe), *sys.argv[1:]], env=env, close_fds=True)
+    try:
+        subprocess.Popen([str(exe), *sys.argv[1:]], env=env, close_fds=True)
+    except OSError as e:
+        _log(f"restart after update failed: {e}")
+        print(f"  Update installed, but btlab could not restart itself ({e}). Please start it again.")
+        return
     import logging
     logging.shutdown()
     os._exit(0)  # also works from the desktop app's background thread

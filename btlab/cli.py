@@ -213,9 +213,10 @@ def cmd_schedule(a):
 def cmd_self_update(a):
     from . import updater
     print(f"btlab {updater.__version__}")
-    rel = updater.check(runner.load_config())
+    st = updater.check_status(runner.load_config())
+    print(st["message"])
+    rel = st["release"] if st["status"] == "update" else None
     if not rel:
-        print("You have the latest version.")
         return
     print(f"New version available: {rel['version']}\n{rel['notes'][:800]}")
     if not a.check:
