@@ -174,7 +174,7 @@ def test_gui_builds(tmp_path, monkeypatch):
     out, err = sys.stdout, sys.stderr
     try:
         w = gui.MainWindow()
-        assert w.stack.count() == 6 and w.f_strategy.count() == len(gui.REGISTRY)
+        assert w.stack.count() == 7 and w.f_strategy.count() == len(gui.REGISTRY)
         w.close()
     finally:
         sys.stdout, sys.stderr = out, err
@@ -233,3 +233,93 @@ def test_yahoo_any_timeframe_and_current_yfinance_api(tmp_path, monkeypatch):
     out = yahoo.download("SPY", "6h", verbose=False)
     assert seen["interval"] == "60m" and len(out) > 40
     assert (out.index.to_series().diff().dropna() >= pd.Timedelta("6h")).all()
+
+
+# ------------------------------------------------------------------ bot builder
+def test_builder_bot_equals_handwritten_strategy(tmp_path, monkeypatch):
+    from btlab import builder, paths
+    from btlab.strategies import REGISTRY
+    monkeypatch.setattr(paths, "APP", tmp_path)
+    df = synthetic(3000, "4h")
+    bot = builder.save({"name": "My EMA", "long_entry": {"rules": ["EMA(12) > EMA(55)"]},
+                        "short_entry": {"rules": ["EMA(12) < EMA(55)"]}})
+    assert bot.key == "bot_my_ema" and "bot_my_ema" in REGISTRY
+    ours = REGISTRY["bot_my_ema"](df)
+    ref = REGISTRY["ema_cross"](df, fast=12, slow=55).fillna(0.0)
+    assert (ours.iloc[100:] == ref.iloc[100:]).mean() > 0.999       # same positions as the built-in strategy
+    builder.delete("My EMA")
+    assert "bot_my_ema" not in REGISTRY and not (tmp_path / "bots" / "my_ema.yaml").exists()
+
+
+def test_builder_tunables_stops_walkforward_and_mql5(tmp_path, monkeypatch):
+    from btlab import builder, paths
+    monkeypatch.setattr(paths, "APP", tmp_path)
+    bot = builder.save({"name": "pullback", "long_entry": {"rules": ["close > SMA(trend=100|200)",
+                                                                      "RSI(2) crosses above 10|20"]},
+                        "long_exit": {"match": "any", "rules": ["RSI(2) > lvl=70|90", "close < SMA(trend)"]},
+                        "short_entry": {"rules": ["close < LOWEST(20)", "ADX(14) > 20"]},
+                        "stops": {"sl_atr": 2.5}})
+    assert bot.grid == {"trend": [100, 200], "p1": [10, 20], "lvl": [70, 90]}
+    df = synthetic(6000, "4h")
+    res = backtest(df, bot.key)
+    assert res.config.sl_atr == 2.5 and "stop" in set(res.trades.exit_reason)   # the bot's own stop is used
+    wf = walk_forward(df, bot.key, Config(), folds=3, n_jobs=1, verbose=False)
+    assert set(wf["folds"].filter(like="p_").columns) == {"p_trend", "p_p1", "p_lvl"}
+    src = builder.export_mql5(bot).read_text()
+    assert "input int    Inp_trend" in src and "InpSL_ATR       = 2.5" in src and "EXTREME(L, (int)20, false" in src
+    assert src.count("{") == src.count("}") and src.count("(") == src.count(")")
+    for bad in ("close >", "FOO(3) > 1", "EMA(x) > 1", "MACD.zzz(1,2,3) > 0", "RSI(14) 30"):
+        with pytest.raises(builder.RuleError):
+            builder.from_dict({"name": "x", "long_entry": [bad]})
+
+
+# ------------------------------------------------------------------ MT5 Strategy Tester reports
+SAMPLE_REPORT = __import__("pathlib").Path(__file__).parent / "data" / "mt5_report_sample.htm"
+
+
+def _xml_report(path):
+    """Same report as SpreadsheetML (MT5's 'Report > XML')."""
+    from btlab.mt5_tester import _read_text, _rows
+    rows = _rows(_read_text(SAMPLE_REPORT))
+    body = "".join("<Row>" + "".join(f'<Cell><Data ss:Type="String">{c}</Data></Cell>' for c in r) + "</Row>"
+                   for r in rows)
+    path.write_text('<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" '
+                    f'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet><Table>{body}</Table>'
+                    '</Worksheet></Workbook>', encoding="utf-8")
+    return path
+
+
+def test_mt5_report_parsing_reconciles(tmp_path):
+    from btlab import mt5_tester
+    for path in (SAMPLE_REPORT, _xml_report(tmp_path / "r.xml")):
+        rep = mt5_tester.parse_report(path)
+        assert rep.info["Expert"] == "EdgeLabEA" and rep.initial_deposit == 10_000
+        assert len(rep.trades) == 4 and list(rep.trades.side) == ["long", "short", "long", "long"]  # in/out reversal
+        # every cent of the balance change is in the trade list (profit + swap + commission)
+        assert rep.trades.pnl.sum() == pytest.approx(rep.balance.iloc[-1] - rep.initial_deposit)
+        res = mt5_tester.to_result(rep)
+        assert res.equity.iloc[0] == 10_000 and res.equity.iloc[-1] == pytest.approx(11_533.8)
+
+
+def test_mt5_ea_in_portfolio_and_ini(tmp_path, monkeypatch):
+    from btlab import journal, mt5_tester, paths
+    from btlab.portfolio import PortfolioSpec, run_portfolio
+    monkeypatch.setattr(paths, "APP", tmp_path)
+    monkeypatch.setattr(mt5_tester, "HISTORY", tmp_path / "bot_history.csv")
+    monkeypatch.setattr(journal, "log", lambda: __import__("logging").getLogger("t"))
+    doc = mt5_tester.import_report(SAMPLE_REPORT)
+    assert doc["name"] == "EdgeLabEA" and mt5_tester.history()["bot"].tolist() == ["EdgeLabEA"]
+    data = {"synthetic:A 1d": synthetic(3000, "1d", seed=3)}
+    spec = PortfolioSpec(assets=[{"source": "ea", "symbol": "EdgeLabEA", "weight": 50},
+                                 {"source": "synthetic", "symbol": "A", "timeframe": "1d", "weight": 50}],
+                         strategy="sma_cross", mode="backtest", capital=10_000)
+    monkeypatch.setattr("btlab.portfolio.HISTORY", tmp_path / "ph.csv")
+    out = run_portfolio(spec, jobs=1, log=lambda m: None, data=data)
+    sl = out.portfolios["sma_cross"]["sleeves"]
+    assert list(sl["asset"]) == ["ea:EdgeLabEA", "synthetic:A 1d"] and sl.loc[0, "strategy"] == "MT5 EA EdgeLabEA"
+    job = mt5_tester.job_from_entry({"name": "e", "file": "x.ex5", "symbol": "XAUUSD", "timeframe": "4h",
+                                     "inputs": {"Lots": 0.1, "UseTrail": True}})
+    ini = mt5_tester.write_ini(job, "btlab\\x.ex5", "rep", tmp_path / "t.ini").read_text(encoding="utf-16")
+    for line in ("Expert=btlab\\x.ex5", "Symbol=XAUUSD", "Period=H4", "Model=1", "FromDate=1971.01.01",
+                 "ShutdownTerminal=1", "Report=rep", "[TesterInputs]", "UseTrail=true"):
+        assert line in ini

@@ -38,6 +38,16 @@ def load_config(path=None) -> dict:
         return yaml.safe_load(f)
 
 
+def save_config(conf: dict, note: str = "") -> None:
+    """Write btlab_config.yaml (previous version kept as btlab_config.yaml.bak)."""
+    import shutil
+    if paths.CONFIG.exists():
+        shutil.copy(paths.CONFIG, paths.CONFIG.with_suffix(".yaml.bak"))
+    with open(paths.CONFIG, "w", encoding="utf-8") as f:
+        f.write("# btlab settings (saved from the app; previous version in btlab_config.yaml.bak)\n")
+        yaml.safe_dump(conf, f, sort_keys=False, default_flow_style=None, width=140)
+
+
 def _markets(conf):
     """Yield (label, source, symbol, timeframe, start, end, load_kw, cfg) for each enabled market."""
     eng = conf.get("engine", {}) or {}
@@ -187,6 +197,7 @@ def auto(conf_path=None, once: bool = False, every_hours: float | None = None, j
         except Exception as e:  # never let one bad run kill the loop
             lg.exception(f"auto run failed: {e}")
             print(f"Run failed: {e}")
+        run_configured_eas(conf)
         run_configured_portfolio(conf, jobs)
         if once:
             return
@@ -194,6 +205,21 @@ def auto(conf_path=None, once: bool = False, every_hours: float | None = None, j
         print(f"\nNext run at {nxt:%Y-%m-%d %H:%M} (every {hours}h). Leave this window open, or press Ctrl+C to stop.")
         lg.info(f"auto sleeping {hours}h")
         time.sleep(hours * 3600)
+
+
+def run_configured_eas(conf):
+    """Re-test MT5 EAs marked 'auto' in the Strategy Tester (history up to today), so their log keeps growing."""
+    eas = [e for e in (conf.get("eas") or []) if e.get("auto")]
+    if not eas:
+        return
+    from . import mt5_tester
+    for e in eas:
+        try:
+            print(f"\n=== MT5 EA {e.get('name')} ===")
+            mt5_tester.run_tester(mt5_tester.job_from_entry(e), conf, close_running=bool(e.get("close_mt5")))
+        except Exception as ex:
+            journal.log().exception(f"EA {e.get('name')} failed: {ex}")
+            print(f"EA {e.get('name')} failed: {ex}")
 
 
 def run_configured_portfolio(conf, jobs=None):

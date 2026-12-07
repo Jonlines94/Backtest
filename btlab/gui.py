@@ -1,6 +1,6 @@
 """btlab desktop application (Qt / PySide6).
 
-Pages: Dashboard | Markets | Backtest Lab | Forward Record | Log
+Pages: Dashboard | Portfolio | Bots | Markets | Backtest Lab | Forward Record | Log
 Long jobs run in a background thread; their printed output streams into the Log page.
 """
 from __future__ import annotations
@@ -235,9 +235,11 @@ class MainWindow(QMainWindow):
         h.addWidget(self.stack, 1)
         self.setCentralWidget(root)
 
+        from .gui_bots import BotsPage
         from .gui_portfolio import PortfolioPage
         self.pages = {}
         for name, builder in (("Dashboard", self.build_dashboard), ("Portfolio", lambda: PortfolioPage(self)),
+                              ("Bots", lambda: BotsPage(self)),
                               ("Markets", self.build_markets),
                               ("Backtest Lab", self.build_lab), ("Forward Record", self.build_forward),
                               ("Log", self.build_log)):
@@ -429,6 +431,15 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         lay.addLayout(row)
         return w
+
+    def refresh_strategy_lists(self):
+        """After a bot is saved/deleted: rebuild every strategy drop-down."""
+        cur = self.f_strategy.currentData()
+        self.f_strategy.clear()
+        for name, s in REGISTRY.items():
+            self.f_strategy.addItem(f"{name}  -  {s.doc}", name)
+        self.f_strategy.setCurrentIndex(max(self.f_strategy.findData(cur), 0))
+        self.pages["Portfolio"].refresh_strategies()
 
     # ---------------------------------------------------------------- data refresh
     def refresh(self):

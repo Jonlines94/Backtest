@@ -40,7 +40,8 @@ def score(stats: dict, metric: str, min_trades: int) -> float:
 
 
 def _init(df, strat_name, cfg):
-    _G.update(df=df, strat=get(strat_name), cfg=cfg)
+    strat = get(strat_name)
+    _G.update(df=df, strat=strat, cfg=strat.config(cfg))
 
 
 def _eval(params):
@@ -104,7 +105,7 @@ def walk_forward(df: pd.DataFrame, strategy: str, cfg: Config | None = None, gri
         hist = df.iloc[:test_end]
         sig = strat(hist, **best).iloc[test_start:]
         test = df.iloc[test_start:test_end]
-        res = run(test, sig, cfg, best)
+        res = run(test, sig, strat.config(cfg), best)
         s = res.stats
         fold_rows.append({"fold": k + 1, "train_from": train.index[0].date(), "test_from": test.index[0].date(),
                           "test_to": test.index[-1].date(), **{f"p_{a}": b for a, b in best.items()},

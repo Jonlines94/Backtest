@@ -26,6 +26,12 @@ class Strategy:
     grid: dict
     valid: Callable[[dict], bool] = field(default=lambda p: True)
     doc: str = ""
+    cfg_overrides: dict = field(default_factory=dict)  # e.g. a builder bot's own stops
+
+    def config(self, cfg):
+        """The engine config this strategy runs with: cfg plus the strategy's own settings (if any)."""
+        from dataclasses import replace
+        return replace(cfg, **self.cfg_overrides) if (cfg is not None and self.cfg_overrides) else cfg
 
     def __call__(self, df: pd.DataFrame, **params) -> pd.Series:
         p = {**self.defaults, **params}
@@ -325,7 +331,8 @@ _ENSEMBLE_EXCLUDE = {"buy_and_hold", "ensemble_vote"}
 @strategy(grid={"threshold": [0.0, 0.2, 0.4, 0.6]})
 def ensemble_vote(df, threshold=0.2):
     """Every other strategy votes (default settings): trade with the majority if it exceeds the threshold."""
-    sigs = [REGISTRY[n](df).fillna(0.0) for n in REGISTRY if n not in _ENSEMBLE_EXCLUDE]
+    sigs = [REGISTRY[n](df).fillna(0.0) for n in REGISTRY
+            if n not in _ENSEMBLE_EXCLUDE and not n.startswith("bot_")]  # built-ins only: stable vote
     avg = pd.concat(sigs, axis=1).mean(axis=1)
     return pd.Series(np.where(avg > threshold, 1.0, np.where(avg < -threshold, -1.0, 0.0)), index=df.index)
 
@@ -341,3 +348,17 @@ def get(name: str) -> Strategy:
     if name not in REGISTRY:
         raise KeyError(f"unknown strategy {name!r}; available: {', '.join(REGISTRY)}")
     return REGISTRY[name]
+
+
+# ----------------------------------------------------------------- user bots (bots/*.yaml, made in the app)
+def _load_user_bots():
+    import sys
+    if f"{__package__}.builder" in sys.modules:
+        return  # the builder is being imported right now and registers the bots itself when done
+    try:
+        from . import builder  # noqa: F401  (registers bots/*.yaml)
+    except Exception as e:  # a broken bot file must never stop btlab starting
+        print(f"  user bots not loaded: {e}")
+
+
+_load_user_bots()

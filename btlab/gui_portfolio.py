@@ -15,7 +15,7 @@ from .metrics import drawdown_series
 from .portfolio import PortfolioSpec, guess_source, run_portfolio
 from .strategies import REGISTRY
 
-SOURCES = ["yahoo", "binance", "binance-um", "mt5", "csv", "synthetic"]
+SOURCES = ["yahoo", "binance", "binance-um", "mt5", "csv", "ea", "synthetic"]  # ea = MT5 EA test result
 TIMEFRAMES = ["1h", "2h", "4h", "6h", "12h", "1d", "1w"]
 LINE_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ec4899", "#a855f7", "#14b8a6", "#ef4444", "#eab308",
                "#06b6d4", "#84cc16", "#f97316", "#8b5cf6"]
@@ -162,6 +162,22 @@ class PortfolioPage(QWidget):
         foot.addWidget(self.btn_report)
         lay.addLayout(foot)
         self.load()
+
+    def refresh_strategies(self):
+        cur = self.strategy.currentData()
+        self.strategy.clear()
+        for text, val in strategy_choices():
+            self.strategy.addItem(text, val)
+        self.strategy.setCurrentIndex(max(self.strategy.findData(cur), 0))
+        for r in range(self.assets.rowCount()):
+            st = self.assets.cellWidget(r, 4)
+            keep = st.currentData()
+            st.clear()
+            st.addItem("(portfolio setting)", "")
+            st.addItem("best", "best")
+            for n in REGISTRY:
+                st.addItem(n, n)
+            st.setCurrentIndex(max(st.findData(keep), 0))
 
     # ------------------------------------------------------------ assets table
     def add_asset(self, a: dict):

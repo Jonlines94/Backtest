@@ -205,4 +205,4 @@ def backtest(df: pd.DataFrame, strategy, params: dict | None = None, cfg: Config
     from .strategies import get
     strat = get(strategy) if isinstance(strategy, str) else strategy
     params = {**strat.defaults, **(params or {})}
-    return run(df, strat(df, **params), cfg, params)
+    return run(df, strat(df, **params), strat.config(cfg or Config()), params)

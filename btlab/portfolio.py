@@ -98,6 +98,7 @@ def _asset_strategy_task(args):
     """Walk-forward (or plain backtest) of one strategy on one asset. Runs in a worker process."""
     key, df, name, cfg, spec = args
     strat = get(name)
+    cfg = strat.config(cfg)
     try:
         if spec["mode"] == "backtest":
             params = dict(strat.defaults)
@@ -234,6 +235,21 @@ def run_portfolio(spec: PortfolioSpec, jobs: int | None = None, log=print, data:
         if not sym or a.get("enabled", True) is False:
             continue
         src = a.get("source") or guess_source(sym)
+        if src == "ea":  # an MT5 Expert Advisor: its latest Strategy Tester result is the sleeve
+            from .mt5_tester import load_result
+            key = f"ea:{sym}"
+            doc = load_result(sym)
+            if doc is None:
+                errors.append(f"{key}: no tester result yet - run it on the Bots page first")
+                log(f"  {key}: no tester result yet - run it on the Bots page first")
+                continue
+            log(f"Loading {key} (MT5 Strategy Tester result from {doc['run_time'][:10]}) ...")
+            eq = doc["equity"]
+            assets.append({"key": key, "df": pd.DataFrame({"close": eq}), "cfg": Config(initial_capital=1.0),
+                           "weight": float(a.get("weight") or 0), "strategy": None,
+                           "fixed": {"equity": eq / eq.iloc[0], "pos": doc["position"], "trades": doc["trades"],
+                                     "label": f"MT5 EA {sym}"}})
+            continue
         tf = a.get("timeframe") or ("1d" if src == "yahoo" else "4h")
         key = f"{src}:{os.path.basename(sym) if src == 'csv' else sym} {tf}"
         load_kw = {k: a[k] for k in ("build_from", "server_utc_offset", "tz", "bars", "seed") if k in a}
@@ -268,7 +284,9 @@ def run_portfolio(spec: PortfolioSpec, jobs: int | None = None, log=print, data:
     else:
         needed = {x["key"]: {spec.strategy} for x in assets}
     for x in assets:
-        if x["strategy"] == "best":
+        if x.get("fixed"):
+            needed[x["key"]] = set()
+        elif x["strategy"] == "best":
             needed[x["key"]] |= set(every)
         elif x["strategy"]:
             needed[x["key"]].add(x["strategy"])
@@ -337,6 +355,19 @@ def _collect(results, key, name, r, err, errors, log, done, total):
 def _assemble(label, assets, results, spec, override):
     sleeves, rows, all_trades = [], [], []
     for x in assets:
+        if x.get("fixed"):  # MT5 EA: same tested equity curve in every strategy variant
+            f = x["fixed"]
+            sleeves.append({"key": x["key"], "weight": x["weight"], "equity": f["equity"], "pos": f["pos"],
+                            "close": f["equity"]})
+            res = Result(f["equity"], f["pos"], f["trades"], f["equity"], x["cfg"])
+            st = res.stats
+            rows.append({"asset": x["key"], "weight_%": x["weight"], "strategy": f["label"], "now": "-",
+                         "from": str(f["equity"].index[0].date()), "return_%": st["total_return_%"],
+                         "cagr_%": st["cagr_%"], "sharpe": st["sharpe"], "max_dd_%": st["max_drawdown_%"],
+                         "trades": st["trades"], "win_rate_%": st["win_rate_%"], "buy_hold_%": np.nan,
+                         "params": "{}"})
+            all_trades.append(f["trades"].assign(asset=x["key"]))
+            continue
         choice = (x["strategy"] if (override and x["strategy"]) else label)
         per = results[x["key"]]
         if choice == "best":

@@ -230,6 +230,42 @@ def cmd_history(a):
         runner.open_path(p)
 
 
+def cmd_ea(a):
+    """MT5 Expert Advisors: run one in MT5's Strategy Tester, or import a report you made in MT5."""
+    from . import mt5_tester
+    conf = runner.load_config()
+    if a.action == "import":
+        doc = mt5_tester.import_report(a.target, a.name)
+        print(f"Imported {doc['name']}: {doc['summary']}")
+        return
+    if a.action == "list":
+        for e in conf.get("eas") or []:
+            doc = mt5_tester.load_result(e["name"])
+            last = f"{doc['summary']['return_%']}% (tested {doc['run_time'][:10]})" if doc else "not tested yet"
+            print(f"  {e['name']:<24} {e.get('symbol', ''):<12} {e.get('timeframe', ''):<4} {last}")
+        return
+    eas = {e["name"]: e for e in conf.get("eas") or []}
+    names = list(eas) if a.target in (None, "all") else [a.target]
+    for n in names:
+        if n not in eas:
+            raise SystemExit(f"no EA called {n!r} - add it on the Bots page (have: {', '.join(eas) or 'none'})")
+        mt5_tester.run_tester(mt5_tester.job_from_entry(eas[n]), conf, close_running=a.close_mt5)
+
+
+def cmd_bot(a):
+    """Bot builder bots: list / export to MQL5."""
+    from . import builder
+    if a.action == "list":
+        for d in builder.list_saved():
+            b = builder.from_dict(d)
+            print(f"  {b.key:<28} {b.description}  tunable: {b.grid or '-'}  stops: {b.stops or '-'}")
+        return
+    d = next((d for d in builder.list_saved() if d.get("name") == builder.safe_name(a.name or "")), None)
+    if d is None:
+        raise SystemExit(f"no saved bot called {a.name!r}")
+    print(builder.export_mql5(builder.from_dict(d)))
+
+
 def launch_gui(selftest: bool = False):
     try:
         from .gui import run_gui
@@ -318,6 +354,18 @@ def main(argv=None):
 
     p = sub.add_parser("menu", help="text menu (for consoles without a display)")
     p.set_defaults(fn=lambda a: __import__("btlab.menu", fromlist=["menu"]).menu())
+
+    p = sub.add_parser("ea", help="MT5 Expert Advisors: run in MT5's Strategy Tester / import a report / list")
+    p.add_argument("action", choices=["run", "import", "list"])
+    p.add_argument("target", nargs="?", default=None, help="run: EA name or 'all'; import: path to the report")
+    p.add_argument("--name", default=None, help="import: name to store it under (default: the report's Expert)")
+    p.add_argument("--close-mt5", action="store_true", help="close MetaTrader 5 first if it's open")
+    p.set_defaults(fn=cmd_ea)
+
+    p = sub.add_parser("bot", help="bot builder bots: list, or export one to MQL5 (.mq5)")
+    p.add_argument("action", choices=["list", "export"])
+    p.add_argument("name", nargs="?", default=None)
+    p.set_defaults(fn=cmd_bot)
 
     p = sub.add_parser("history", help="rebuild logs/history.html from the running log")
     p.add_argument("--open", action="store_true")

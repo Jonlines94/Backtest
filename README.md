@@ -26,6 +26,7 @@ Put `btlab.exe` in its own folder, for example `C:\btlab\`, and double-click it.
 |---|---|
 | **Dashboard** | Update all data, run the full walk-forward test, start or stop auto mode, set the Windows schedule, and see the latest leaderboard with what each strategy says to do *now* (LONG/SHORT/FLAT). An update banner appears when a new version is released. |
 | **Portfolio** | Start with a set amount (e.g. $10,000), add stocks and crypto (type `AAPL, NVDA, BTCUSDT:20`), set weights, and test the whole portfolio at once. Choose **Best per asset** (walk-forward picks the best strategy for each asset), **Compare ALL strategies** (every strategy run as the whole portfolio, ranked and charted together), or one strategy. You get a portfolio value chart against buy & hold, a drawdown chart, per-asset results and what each asset says to do now. Rebalancing can be monthly, quarterly, weekly, yearly or off. |
+| **Bots** | **MT5 Expert Advisors:** add your own `.ex5`, and btlab runs it in **MetaTrader 5's own Strategy Tester** with maximum history. It then charts the balance curve and shows the MT5 summary, every trade and a log of each test. You can also import a report you saved in MT5. **Bot builder:** make new bots from rules, with no code (e.g. `EMA(20) crosses above EMA(100)`, `RSI(14) < 30`). Test them with walk-forward, then export them to MT5 as `.mq5`. |
 | **Markets** | Add, remove, or switch on/off the markets to download and test (Binance, Yahoo, MT5, TradingView CSV). Saved to `btlab_config.yaml`. |
 | **Backtest Lab** | Test one market and strategy: walk-forward, optimise or single backtest, with costs, stops and Monte Carlo. The interactive report opens in your browser. |
 | **Forward Record** | The live paper-trading record built up run after run. |
@@ -179,6 +180,48 @@ Reports go to `reports/`. Open the `.html` files in your browser.
 
 Every strategy has a parameter grid for optimisation and walk-forward testing, and an automated test checks that none of them can see future prices. To add your own, see `examples/custom_strategy.py`.
 
+### Bots: your MT5 EAs and the bot builder
+
+**Your EAs (.ex5).** A compiled EA can't be read or rewritten, so btlab tests it in MetaTrader 5 itself:
+
+1. **Bots → Add EA**: pick the `.ex5`. A copy is kept in `bots\ea\`.
+2. Type the **symbol** exactly as MT5's Market Watch shows it (e.g. `XAUUSD`, `EURUSD.r`) and choose the timeframe.
+3. If your settings aren't the EA's defaults, save them in MT5 (*Strategy Tester → Inputs → right-click → Save*) and choose that `.set` file.
+4. **Run in MT5 Strategy Tester**. btlab then:
+   * copies the EA into MT5's `MQL5\Experts\btlab\`;
+   * starts MT5 with a tester config: maximum history, "1 minute OHLC" by default (choose *real ticks* for the most accuracy);
+   * waits for MT5 to finish and close;
+   * reads the report.
+
+MT5 must be closed for this to work. Tick *Close MT5 for me* and btlab closes it first. The test uses the account MT5 last logged into, which supplies the history.
+
+Results are kept in `bots\results\` and appended to `logs\bot_history.csv`. Tick *Re-test in auto mode* and every auto or scheduled run re-tests the EA up to today, so its log keeps growing. Press **Add to portfolio** to put the EA in a portfolio next to stocks and crypto: its tested balance curve becomes one sleeve.
+
+You can also import any report you made in MT5. Right-click the *Backtest* tab → *Report* → HTML or XML, then click **Import MT5 report**.
+
+btlab's own figures come from the **balance** curve. The report's equity drawdown, shown as *MT5 equity DD*, includes floating losses, so trust that one for risk.
+
+**Bot builder.** Rules have the form `left condition right`, where the condition is one of `crosses above`, `crosses below`, `>`, `<`, `>=`, `<=`:
+
+* Prices: `close`, `open`, `high`, `low`, `volume`.
+* Indicators: `SMA(n)`, `EMA(n)`, `WMA(n)`, `RSI(n)`, `ATR(n)`, `CCI(n)`, `ADX(n)`, `DI.plus(n)`, `DI.minus(n)`, `ROC(n)`, `MACD.line|signal|hist(12,26,9)`, `BB.upper|mid|lower(20,2)`, `STOCH.k|d(14,3)`.
+* Breakouts: `HIGHEST(n)` and `LOWEST(n)` cover the previous *n* bars.
+* Numbers, which you can scale with `*`, e.g. `SMA(200)*1.02`.
+
+To let walk-forward choose a value on past data only, write the choices with `|`, e.g. `EMA(10|20|50)` or `RSI(2) < 10|20`. To reuse one value in several rules, name it: `EMA(fast=10|20)`, then later `EMA(fast)`.
+
+Each bot can have its own stops in ATR multiples. Saved bots are YAML files in `bots\`. They show up as `bot_<name>` in every strategy list (Backtest Lab, Portfolio, full test), so the portfolio's *Best* and *Compare* modes include them.
+
+**Export to MT5** writes `bots\mql5\<name>.mq5`. The EA uses the same rules and the same indicator formulas, takes signals on the bar close and trades at the next bar's open. If MetaEditor is installed, btlab also compiles it into MT5. **Test export in MT5 tester** runs it straight through the MT5 tester, so you can compare MT5's result with btlab's.
+
+```bash
+btlab.exe ea list
+btlab.exe ea run EdgeLabEA_1_1 --close-mt5
+btlab.exe ea import "C:\path\ReportTester.htm"
+btlab.exe bot list
+btlab.exe bot export trend_pullback
+```
+
 ### Portfolio from the command line
 ```bash
 python -m btlab portfolio --assets SPY:40 NVDA:20 BTCUSDT:25 ETHUSDT:15 --strategy compare
@@ -201,7 +244,6 @@ Without `--assets`, the command uses the `portfolio:` section of `btlab_config.y
 - More history helps the test cover more market regimes (2018 and 2022 crypto bear markets, 2020 crash). It doesn't guarantee the future will look like the past.
 
 ## Known limitations
-- Single-asset backtests. There is no portfolio rebalancing across assets yet.
 - Bar-level simulation: the order of events *inside* a bar is unknown. Very tight stops on high timeframes are approximate, so test those on a lower timeframe.
 - Yahoo lists only tickers that exist today, which creates survivorship bias when you scan stock universes.
 - Each walk-forward fold starts flat, so a fold boundary can add one extra round-trip of fees.
